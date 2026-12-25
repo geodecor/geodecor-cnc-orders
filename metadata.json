@@ -1,0 +1,6 @@
+{
+  "name": "GeoDecor CNC — შეკვეთების ფორმა",
+  "description": "CNC დანადგარის შეკვეთების მიღების შაბლონური ფორმა, ინტერაქტიული ნახაზის სტუდია, Firestore მონაცემთა ბაზა და GitHub ინტეგრაციის JSON/TypeScript სქემის ექსპორტი.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

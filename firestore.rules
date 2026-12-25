@@ -1,0 +1,312 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'geodecorcnc@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidMachiningType(val) {
+      return val is string && val in ['contour', 'milling_3d', 'engraving', 'pocket', 'lattice', 'combined'];
+    }
+
+    function isValidPriority(val) {
+      return val is string && val in ['standard', 'urgent', 'scheduled'];
+    }
+
+    function isValidOrderStatus(val) {
+      return val is string && val in ['new', 'review', 'in_production', 'completed', 'cancelled'];
+    }
+
+    function isValidPartsList(parts) {
+      return parts is list &&
+        parts.size() <= 25 &&
+        (
+          parts.size() == 0 ||
+          (
+            parts[0] is map &&
+            parts[0].keys().hasAll(['id', 'label', 'widthMm', 'heightMm', 'qty', 'note']) &&
+            parts[0].keys().hasOnly(['id', 'label', 'widthMm', 'heightMm', 'qty', 'note']) &&
+            parts[0].id is string && parts[0].id.size() <= 64 &&
+            parts[0].label is string && parts[0].label.size() <= 120 &&
+            parts[0].widthMm is number && parts[0].widthMm >= 1 && parts[0].widthMm <= 6000 &&
+            parts[0].heightMm is number && parts[0].heightMm >= 1 && parts[0].heightMm <= 6000 &&
+            parts[0].qty is number && parts[0].qty >= 1 && parts[0].qty <= 1000 &&
+            parts[0].note is string && parts[0].note.size() <= 200
+          )
+        );
+    }
+
+    function isValidDrawingList(elements) {
+      return elements is list &&
+        elements.size() <= 120 &&
+        (
+          elements.size() == 0 ||
+          (
+            elements[0] is map &&
+            elements[0].keys().hasAll(['id', 'type', 'layer', 'x1', 'y1', 'x2', 'y2', 'text', 'points']) &&
+            elements[0].keys().hasOnly(['id', 'type', 'layer', 'x1', 'y1', 'x2', 'y2', 'text', 'points']) &&
+            elements[0].id is string && elements[0].id.size() <= 64 &&
+            elements[0].type is string && elements[0].type in ['rect', 'circle', 'line', 'freehand', 'dimension', 'text'] &&
+            elements[0].layer is string && elements[0].layer in ['cut', 'pocket', 'engrave', 'note'] &&
+            elements[0].x1 is number && elements[0].x1 >= -10000 && elements[0].x1 <= 10000 &&
+            elements[0].y1 is number && elements[0].y1 >= -10000 && elements[0].y1 <= 10000 &&
+            elements[0].x2 is number && elements[0].x2 >= -10000 && elements[0].x2 <= 10000 &&
+            elements[0].y2 is number && elements[0].y2 >= -10000 && elements[0].y2 <= 10000 &&
+            elements[0].text is string && elements[0].text.size() <= 160 &&
+            elements[0].points is list && elements[0].points.size() <= 80
+          )
+        );
+    }
+
+    function isValidDimensionNotes(notes) {
+      return notes is list &&
+        notes.size() <= 20 &&
+        (
+          notes.size() == 0 ||
+          (notes[0] is string && notes[0].size() <= 140)
+        );
+    }
+
+    function isValidStickersList(stickers) {
+      return stickers is list &&
+        stickers.size() <= 16 &&
+        (
+          stickers.size() == 0 ||
+          (
+            stickers[0] is map &&
+            stickers[0].keys().hasAll(['id', 'stickerId', 'label', 'note', 'dims', 'span']) &&
+            stickers[0].keys().hasOnly(['id', 'stickerId', 'label', 'note', 'dims', 'span']) &&
+            stickers[0].id is string && stickers[0].id.size() <= 64 &&
+            stickers[0].stickerId is string && stickers[0].stickerId.size() <= 64 &&
+            stickers[0].label is string && stickers[0].label.size() <= 120 &&
+            stickers[0].note is string && stickers[0].note.size() <= 200 &&
+            stickers[0].dims is map && stickers[0].dims.size() <= 8 &&
+            stickers[0].span is string && stickers[0].span in ['half', 'full']
+          )
+        );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderNumber', 'ownerId', 'ownerEmail',
+          'customerName', 'customerPhone', 'customerEmail',
+          'material', 'thicknessMm', 'sheetWidthMm', 'sheetHeightMm', 'sheetCount',
+          'machiningType', 'priority', 'status', 'dueDate', 'cncNote', 'dimensionNotes',
+          'description', 'referenceFileName',
+          'parts', 'profileStickers', 'drawingElements', 'totalAreaSqm', 'templateId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderNumber', 'ownerId', 'ownerEmail',
+          'customerName', 'customerPhone', 'customerEmail',
+          'material', 'thicknessMm', 'sheetWidthMm', 'sheetHeightMm', 'sheetCount',
+          'machiningType', 'priority', 'status', 'dueDate', 'cncNote', 'dimensionNotes',
+          'description', 'referenceFileName',
+          'parts', 'profileStickers', 'drawingElements', 'totalAreaSqm', 'templateId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.orderNumber is string && data.orderNumber.size() >= 10 && data.orderNumber.size() <= 20 &&
+        data.orderNumber.matches('^CNC-[0-9]{4}-[0-9]{4}$') &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.ownerEmail is string && data.ownerEmail.size() <= 160 &&
+        data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120 &&
+        data.customerPhone is string && data.customerPhone.size() <= 40 &&
+        data.customerEmail is string && data.customerEmail.size() <= 160 &&
+        data.material is string && data.material.size() >= 1 && data.material.size() <= 80 &&
+        data.thicknessMm is number && data.thicknessMm >= 1 && data.thicknessMm <= 200 &&
+        data.sheetWidthMm is number && data.sheetWidthMm >= 100 && data.sheetWidthMm <= 6000 &&
+        data.sheetHeightMm is number && data.sheetHeightMm >= 100 && data.sheetHeightMm <= 6000 &&
+        data.sheetCount is number && data.sheetCount >= 1 && data.sheetCount <= 500 &&
+        isValidMachiningType(data.machiningType) &&
+        isValidPriority(data.priority) &&
+        isValidOrderStatus(data.status) &&
+        data.dueDate is string && data.dueDate.size() <= 20 &&
+        data.dueDate.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$') &&
+        data.cncNote is string && data.cncNote.size() <= 160 &&
+        isValidDimensionNotes(data.dimensionNotes) &&
+        data.description is string && data.description.size() <= 2000 &&
+        data.referenceFileName is string && data.referenceFileName.size() <= 180 &&
+        isValidPartsList(data.parts) &&
+        isValidStickersList(data.profileStickers) &&
+        isValidDrawingList(data.drawingElements) &&
+        data.totalAreaSqm is number && data.totalAreaSqm >= 0 && data.totalAreaSqm <= 50000 &&
+        data.templateId is string && data.templateId.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'description',
+          'material', 'thicknessMm', 'sheetWidthMm', 'sheetHeightMm',
+          'machiningType', 'parts', 'drawingElements', 'isPublic',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'description',
+          'material', 'thicknessMm', 'sheetWidthMm', 'sheetHeightMm',
+          'machiningType', 'parts', 'drawingElements', 'isPublic',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.material is string && data.material.size() >= 1 && data.material.size() <= 80 &&
+        data.thicknessMm is number && data.thicknessMm >= 1 && data.thicknessMm <= 200 &&
+        data.sheetWidthMm is number && data.sheetWidthMm >= 100 && data.sheetWidthMm <= 6000 &&
+        data.sheetHeightMm is number && data.sheetHeightMm >= 100 && data.sheetHeightMm <= 6000 &&
+        isValidMachiningType(data.machiningType) &&
+        isValidPartsList(data.parts) &&
+        isValidDrawingList(data.drawingElements) &&
+        data.isPublic is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // --- Collection: /orders/{orderId} (PII isolated) ---
+    match /orders/{orderId} {
+      allow get: if isVerifiedUser() && isValidId(orderId) && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isVerifiedUser() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().ownerEmail == request.auth.token.email &&
+        incoming().status == 'new' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(orderId) &&
+        isValidOrder(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().ownerEmail == existing().ownerEmail &&
+        incoming().orderNumber == existing().orderNumber &&
+        incoming().templateId == existing().templateId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Admin status update or full correction
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'priority', 'dueDate', 'cncNote', 'dimensionNotes', 'description',
+              'customerName', 'customerPhone', 'customerEmail',
+              'material', 'thicknessMm', 'sheetWidthMm', 'sheetHeightMm',
+              'sheetCount', 'machiningType', 'referenceFileName',
+              'parts', 'profileStickers', 'drawingElements', 'totalAreaSqm', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Owner edits own order while still in 'new' status (terminal-locked otherwise)
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().status == 'new' &&
+            incoming().status == 'new' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'customerName', 'customerPhone', 'customerEmail',
+              'material', 'thicknessMm', 'sheetWidthMm', 'sheetHeightMm',
+              'sheetCount', 'machiningType', 'priority', 'dueDate', 'cncNote', 'dimensionNotes',
+              'description', 'referenceFileName',
+              'parts', 'profileStickers', 'drawingElements', 'totalAreaSqm', 'updatedAt'
+            ])
+          ) ||
+          // Action 3: Owner cancels own order before completion
+          (
+            existing().ownerId == request.auth.uid &&
+            !(existing().status in ['completed', 'cancelled']) &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(orderId) && (
+        isAdmin() || (existing().ownerId == request.auth.uid && existing().status == 'new')
+      );
+    }
+
+    // --- Collection: /templates/{templateId} ---
+    match /templates/{templateId} {
+      allow get: if isSignedIn() && isValidId(templateId) && (
+        existing().isPublic == true || existing().ownerId == request.auth.uid || isAdmin()
+      );
+
+      allow list: if isSignedIn() && (
+        existing().isPublic == true || existing().ownerId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isVerifiedUser() &&
+        isValidId(templateId) &&
+        isValidTemplate(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        (incoming().isPublic == false || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(templateId) &&
+        isValidTemplate(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'material', 'thicknessMm',
+            'sheetWidthMm', 'sheetHeightMm', 'machiningType',
+            'parts', 'drawingElements', 'isPublic', 'updatedAt'
+          ])) ||
+          (existing().ownerId == request.auth.uid &&
+            incoming().isPublic == existing().isPublic &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'description', 'material', 'thicknessMm',
+              'sheetWidthMm', 'sheetHeightMm', 'machiningType',
+              'parts', 'drawingElements', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isVerifiedUser() && isValidId(templateId) && (
+        isAdmin() || existing().ownerId == request.auth.uid
+      );
+    }
+  }
+}

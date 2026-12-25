@@ -1,0 +1,313 @@
+{
+  "entities": {
+    "Order": {
+      "title": "CNC Order",
+      "description": "A CNC machine manufacturing order with dimensions, material, customer info, cut-list parts, and vector blueprint primitives.",
+      "type": "object",
+      "properties": {
+        "orderNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^CNC-[0-9]{4}-[0-9]{4}$",
+          "description": "Unique human-readable CNC order code."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who submitted the order."
+        },
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Email address of the submitter account."
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Full name (first and last) of the customer."
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "Contact phone number of the customer."
+        },
+        "customerEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Contact email address of the customer."
+        },
+        "material": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Sheet material name (e.g., MDF, birch plywood, oak, acrylic)."
+        },
+        "thicknessMm": {
+          "type": "number",
+          "description": "Material thickness in millimeters (1-200)."
+        },
+        "sheetWidthMm": {
+          "type": "number",
+          "description": "Stock sheet width in millimeters (100-6000)."
+        },
+        "sheetHeightMm": {
+          "type": "number",
+          "description": "Stock sheet length/height in millimeters (100-6000)."
+        },
+        "sheetCount": {
+          "type": "number",
+          "description": "Quantity of sheets required (1-500)."
+        },
+        "machiningType": {
+          "type": "string",
+          "enum": [
+            "contour",
+            "milling_3d",
+            "engraving",
+            "pocket",
+            "lattice",
+            "combined"
+          ],
+          "description": "Primary CNC machining operation."
+        },
+        "priority": {
+          "type": "string",
+          "enum": [
+            "standard",
+            "urgent",
+            "scheduled"
+          ],
+          "description": "Production priority level."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "new",
+            "review",
+            "in_production",
+            "completed",
+            "cancelled"
+          ],
+          "description": "Lifecycle status of the order."
+        },
+        "dueDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$",
+          "description": "Requested completion date (YYYY-MM-DD)."
+        },
+        "cncNote": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "Short CNC machine/tooling note printed in the top-right sheet block."
+        },
+        "dimensionNotes": {
+          "type": "array",
+          "description": "Bounded list (max 20) of bullet dimension lines printed under ზომები."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "Detailed Georgian or technical manufacturing notes."
+        },
+        "referenceFileName": {
+          "type": "string",
+          "maxLength": 180,
+          "description": "Optional filename of an external DXF/SVG/PDF reference."
+        },
+        "parts": {
+          "type": "array",
+          "description": "Bounded list (max 25) of cut-list part dimensions."
+        },
+        "profileStickers": {
+          "type": "array",
+          "description": "Bounded list (max 16) of placed profile/facade sticker shapes with custom dimensions."
+        },
+        "drawingElements": {
+          "type": "array",
+          "description": "Bounded list (max 120) of vector CAD blueprint primitives."
+        },
+        "totalAreaSqm": {
+          "type": "number",
+          "description": "Total material surface area in square meters."
+        },
+        "templateId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional identifier of the template used to initialize this order."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of order creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "orderNumber",
+        "ownerId",
+        "ownerEmail",
+        "customerName",
+        "customerPhone",
+        "customerEmail",
+        "material",
+        "thicknessMm",
+        "sheetWidthMm",
+        "sheetHeightMm",
+        "sheetCount",
+        "machiningType",
+        "priority",
+        "status",
+        "dueDate",
+        "cncNote",
+        "dimensionNotes",
+        "description",
+        "referenceFileName",
+        "parts",
+        "profileStickers",
+        "drawingElements",
+        "totalAreaSqm",
+        "templateId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Template": {
+      "title": "CNC Order Template",
+      "description": "Reusable CNC order specification and drawing blueprint template.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of template creator."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120,
+          "description": "Template title."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Short summary of when to use this template."
+        },
+        "material": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Default sheet material."
+        },
+        "thicknessMm": {
+          "type": "number",
+          "description": "Default thickness in mm."
+        },
+        "sheetWidthMm": {
+          "type": "number",
+          "description": "Default sheet width in mm."
+        },
+        "sheetHeightMm": {
+          "type": "number",
+          "description": "Default sheet height in mm."
+        },
+        "machiningType": {
+          "type": "string",
+          "enum": [
+            "contour",
+            "milling_3d",
+            "engraving",
+            "pocket",
+            "lattice",
+            "combined"
+          ],
+          "description": "Default CNC operation."
+        },
+        "parts": {
+          "type": "array",
+          "description": "Bounded list (max 25) of default cut-list parts."
+        },
+        "drawingElements": {
+          "type": "array",
+          "description": "Bounded list (max 120) of vector CAD blueprint primitives."
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Whether the template is visible to all signed-in workshop users."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "description",
+        "material",
+        "thicknessMm",
+        "sheetWidthMm",
+        "sheetHeightMm",
+        "machiningType",
+        "parts",
+        "drawingElements",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Admin": {
+      "title": "Workshop Admin",
+      "description": "Marker document granting GeoDecor CNC operator/admin privileges.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "admin"
+          ],
+          "description": "Role marker."
+        }
+      },
+      "required": [
+        "role"
+      ]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": {
+        "$ref": "#/entities/Order"
+      },
+      "description": "Stores customer CNC manufacturing orders with dimensions, materials, cut lists, and vector drawings."
+    },
+    "/templates/{templateId}": {
+      "schema": {
+        "$ref": "#/entities/Template"
+      },
+      "description": "Stores reusable CNC order presets and blueprints."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/Admin"
+      },
+      "description": "Read-only admin registry documents managed via Firebase Console."
+    }
+  }
+}
